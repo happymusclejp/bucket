@@ -2,7 +2,7 @@
 // 方針: キャッシュがあればすぐに返し、裏でネットワークから取り直してキャッシュを更新する(stale-while-revalidate)。
 // そのため、デプロイした変更は「次にアプリを開いたとき」に反映される。
 // ファイル構成を変えたら PRECACHE を直し、VERSION を上げること。
-const VERSION = 'v6';
+const VERSION = 'v7';
 const CACHE = `clf-quest-${VERSION}`;
 const PRECACHE = [
   './',
@@ -18,6 +18,7 @@ const PRECACHE = [
   'data/terms.js',
   'icons/icon-192.png',
   'icons/icon-512.png',
+  'icons/icon-maskable-512.png',
   'icons/apple-touch-icon.png',
   'icons/favicon-32.png',
 ];

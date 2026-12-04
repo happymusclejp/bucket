@@ -90,15 +90,27 @@
     `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const dayDiff = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 864e5);
 
+  // ───────── 連続学習日数 ─────────
+  // 連続日数の計算はここだけで行う。ほかの画面やバッジは streakInfo() / streakNow() を読むだけにして、
+  // 将来ウィジェットなどへ書き出すときも streakInfo() の結果をそのまま渡せるようにしておく。
+  function streakBump(t = ymd()) {
+    if (S.streak.last === t) return;
+    S.streak.days = S.streak.last && dayDiff(S.streak.last, t) === 1 ? S.streak.days + 1 : 1;
+    S.streak.last = t;
+  }
+  // days: いまの連続日数(昨日まで続いていて今日まだなら途切れていない扱い)、last: 最後に学習した日、today: 今日もう学習したか
+  function streakInfo() {
+    const t = ymd();
+    const alive = S.streak.last && dayDiff(S.streak.last, t) <= 1;
+    return { days: alive ? S.streak.days : 0, last: S.streak.last, today: S.streak.last === t };
+  }
+  const streakNow = () => streakInfo().days;
+
   function touchDay() {
     const t = ymd();
     if (S.today.date !== t) S.today = { date: t, n: 0 };
-    if (S.streak.last !== t) {
-      S.streak.days = S.streak.last && dayDiff(S.streak.last, t) === 1 ? S.streak.days + 1 : 1;
-      S.streak.last = t;
-    }
+    streakBump(t);
   }
-  const streakNow = () => (S.streak.last && dayDiff(S.streak.last, ymd()) <= 1 ? S.streak.days : 0);
   const todayCount = () => (S.today.date === ymd() ? S.today.n : 0);
 
   // ───────── レベル・XP ─────────
