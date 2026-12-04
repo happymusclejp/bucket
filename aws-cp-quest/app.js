@@ -16,6 +16,14 @@
     full: { label: '本番模試', counts: { 1: 16, 2: 19, 3: 22, 4: 8 }, minutes: 90, bonus: 80 },
   };
   const SPEED_SECONDS = 60;
+  // 学習プラン。試験日から逆算した4つの期間(試験日を変えると全体がずれる)
+  const PLAN_EXAM_DEFAULT = '2027-01-31';
+  const PHASES = [
+    { name: '基礎と主要サービス', from: -47, to: -31, kind: 'seen', ds: [1, 3], goal: 'D1・D3の問題をひととおり解く' },
+    { name: 'セキュリティ・料金・サポート', from: -30, to: -21, kind: 'seen', ds: [2, 4], goal: 'D2・D4の問題をひととおり解く' },
+    { name: '総復習と問題演習', from: -20, to: -11, kind: 'ready', ds: [1, 2, 3, 4], start: 0.6, target: 0.8, goal: '合格準備度を80%まで上げる' },
+    { name: '模試と弱点つぶし', from: -10, to: -1, kind: 'mock', target: 3, goal: '本番模試を3回、700点以上を目指す' },
+  ];
   const KEYS = 'ABCD';
 
   const TITLES = [
@@ -54,6 +62,7 @@
     today: { date: null, n: 0 },
     badges: {},
     best: { speed: 0, mock: 0, full: 0, combo: 0, tcpm: 0 },
+    plan: { exam: PLAN_EXAM_DEFAULT, full: 0, day: null }, // 学習プラン: 試験日、本番模試を解いた回数、その日の始めの解いた問題数
   });
 
   function load() {
@@ -64,6 +73,7 @@
         s.best = Object.assign(blank().best, s.best);
         s.terms = s.terms || {};
         s.typing = s.typing || {};
+        s.plan = Object.assign(blank().plan, s.plan);
         return s;
       }
     } catch (e) { /* 保存領域が使えない環境ではメモリ上だけで動かす */ }
@@ -114,6 +124,7 @@
 
   // ───────── 成績 ─────────
   function record(q, ok) {
+    planDay();
     touchDay();
     const r = S.q[q.id] || (S.q[q.id] = { n: 0, c: 0, last: 0, w: 0 });
     r.n++;
@@ -142,6 +153,125 @@
   const weakList = () => QUESTIONS
     .filter((q) => S.q[q.id] && !S.q[q.id].last)
     .sort((a, b) => S.q[b.id].w - S.q[a.id].w);
+  // ───────── 学習プラン ─────────
+  const addDays = (s, n) => { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return ymd(d); };
+  const md = (s) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
+  const seenIn = (ds) => QUESTIONS.filter((q) => ds.includes(q.d) && S.q[q.id]).length;
+  const totalIn = (ds) => QUESTIONS.filter((q) => ds.includes(q.d)).length;
+
+  // その日の始めに解いていた問題数を記録しておき、「今日のノルマ」の計算に使う
+  function planDay() {
+    const t = ymd();
+    if (S.plan.day && S.plan.day.date === t) return;
+    S.plan.day = { date: t, seen: Object.fromEntries(DOMAINS.map((d) => [d.id, seenIn([d.id])])) };
+  }
+  const seenAtStart = (ds) => ds.reduce((s, d) => s + ((S.plan.day && S.plan.day.seen[d]) || 0), 0);
+
+  // 各期間の、今日の時点での進み具合
+  function planNow() {
+    planDay();
+    const t = ymd(), exam = S.plan.exam;
+    const phases = PHASES.map((p) => {
+      const from = addDays(exam, p.from), to = addDays(exam, p.to);
+      const days = dayDiff(from, to) + 1;
+      const state = t < from ? 'next' : t > to ? 'done' : 'now';
+      // 昨日までに終わっている予定の割合(今日の分は「今日のノルマ」で表示する)
+      const frac = Math.min(Math.max(dayDiff(from, t) / days, 0), 1);
+      const left = Math.max(dayDiff(t, to) + 1, 0);
+      const r = { ...p, fromDate: from, toDate: to, state, frac, left };
+      if (p.kind === 'seen') {
+        r.total = totalIn(p.ds); r.actual = seenIn(p.ds); r.expect = Math.round(r.total * frac);
+        r.met = r.actual >= r.total;
+        const rest = r.total - seenAtStart(p.ds);
+        r.quota = state === 'now' && rest > 0 ? Math.ceil(rest / left) : 0;
+        r.doneToday = r.actual - seenAtStart(p.ds);
+      } else if (p.kind === 'ready') {
+        r.actual = readiness(); r.expect = p.start + (p.target - p.start) * frac;
+        r.met = r.actual >= p.target;
+      } else {
+        r.actual = S.plan.full; r.expect = Math.floor(p.target * frac);
+        r.met = r.actual >= p.target && S.best.full >= 700;
+      }
+      return r;
+    });
+    const cur = phases.find((p) => p.state === 'now') || null;
+    // 終わった期間で解き残した問題は「遅れ」に数える
+    const leftover = phases.filter((p) => p.kind === 'seen' && p.state === 'done' && !p.met).reduce((s, p) => s + p.total - p.actual, 0);
+    return { phases, cur, leftover, examIn: dayDiff(t, exam), started: t >= phases[0].fromDate };
+  }
+
+  // 予定より進んでいるか遅れているかを一言で
+  function planVerdict(P) {
+    const { cur, leftover } = P;
+    if (P.examIn < 0) return { tone: '', text: '試験日を過ぎました。お疲れさまでした' };
+    if (P.examIn === 0) return { tone: 'good', text: '今日は試験日です。落ち着いていきましょう' };
+    if (!P.started) {
+      const pre = seenIn([1, 2, 3, 4]);
+      return { tone: pre ? 'good' : '', text: pre ? `プラン開始前に ${pre} 問を先取りしています` : `プランは ${md(P.phases[0].fromDate)} から始まります` };
+    }
+    if (!cur) return { tone: '', text: '試験前日です。苦手復習で最後の確認を' };
+    const tail = leftover ? `。前の期間の解き残しが ${leftover} 問あります` : '';
+    if (cur.kind === 'seen') {
+      const diff = cur.actual - cur.expect - leftover;
+      if (diff >= 5) return { tone: 'good', text: `予定より ${diff} 問進んでいます` };
+      if (diff <= -5) return { tone: 'bad', text: `予定より ${-diff} 問遅れています${tail}` };
+      return { tone: 'good', text: `予定どおりです${tail}` };
+    }
+    if (cur.kind === 'ready') {
+      const diff = Math.round((cur.actual - cur.expect) * 100);
+      if (diff >= 3) return { tone: 'good', text: `合格準備度が予定より ${diff} ポイント高いです${tail}` };
+      if (diff <= -3 || leftover) return { tone: 'bad', text: diff <= -3 ? `合格準備度が予定より ${-diff} ポイント低いです${tail}` : `準備度は予定どおりです${tail}` };
+      return { tone: 'good', text: '合格準備度は予定どおりです' };
+    }
+    const behind = cur.expect - cur.actual;
+    if (behind > 0) return { tone: 'bad', text: `本番模試が予定より ${behind} 回少ないです${tail}` };
+    return { tone: leftover ? 'bad' : 'good', text: `本番模試は予定どおりです${tail}` };
+  }
+
+  function planHtml() {
+    const P = planNow();
+    const v = planVerdict(P);
+    const cur = P.cur;
+    let todo = '';
+    if (cur && cur.kind === 'seen') {
+      todo = cur.met
+        ? `<p class="plan-todo">この期間の問題はすべて解きました。正解できなかった問題を苦手復習で解き直しておきましょう。</p>
+           <button type="button" class="btn sm" data-action="review">苦手復習</button>`
+        : `<p class="plan-todo">今日のペース：まだ解いていない問題を <b class="mono">${cur.quota}</b> 問(今日 <b class="mono">${Math.max(cur.doneToday, 0)}</b> 問済み・残り ${cur.left} 日)</p>
+           <button type="button" class="btn primary sm" data-action="plan-quest">${esc(cur.ds.map((d) => DOMAINS[d - 1].code).join('・'))}から10問</button>`;
+    } else if (cur && cur.kind === 'ready') {
+      todo = `<p class="plan-todo">今日のペース：苦手復習とミニ模試で、直近で正解した問題を増やしましょう(残り ${cur.left} 日)</p>
+        <div class="plan-btns"><button type="button" class="btn primary sm" data-action="review">苦手復習</button><button type="button" class="btn sm" data-action="mock">ミニ模試</button></div>`;
+    } else if (cur && cur.kind === 'mock') {
+      todo = `<p class="plan-todo">今日のペース：本番模試 ${S.plan.full}/${cur.target} 回・ベスト ${S.best.full || '—'} 点。模試のあとは苦手復習で見直しを(残り ${cur.left} 日)</p>
+        <div class="plan-btns"><button type="button" class="btn primary sm" data-action="full">本番模試</button><button type="button" class="btn sm" data-action="review">苦手復習</button></div>`;
+    }
+    const bar = (p) => {
+      if (p.kind === 'seen') return { now: p.actual / p.total, exp: p.expect / p.total, txt: `${p.actual}/${p.total} 問` };
+      if (p.kind === 'ready') return { now: Math.min(p.actual / p.target, 1), exp: p.expect / p.target, txt: `準備度 ${pct(p.actual)}%` };
+      return { now: Math.min(p.actual / p.target, 1), exp: p.expect / p.target, txt: `模試 ${p.actual}/${p.target} 回` };
+    };
+    return `
+      <section class="panel plan" aria-label="学習プラン">
+        <div class="panel-head"><h2>学習プラン</h2><span class="mono">${P.examIn > 0 ? `試験まで ${P.examIn} 日` : P.examIn === 0 ? '試験当日' : '試験終了'}</span></div>
+        <p class="plan-verdict ${v.tone}">${esc(v.text)}</p>
+        ${todo}
+        <ol class="plan-list">
+          ${P.phases.map((p) => {
+            const b = bar(p);
+            const tag = p.met ? '達成' : p.state === 'now' ? 'いま' : p.state === 'done' ? '期間終了' : '';
+            return `<li class="plan-row ${p.state}">
+              <div class="plan-top"><span class="plan-name">${esc(p.name)}</span>${tag ? `<span class="plan-tag ${p.met ? 'ok' : p.state}">${tag}</span>` : ''}</div>
+              <p class="dsub mono">${md(p.fromDate)}〜${md(p.toDate)}・${esc(p.goal)}</p>
+              <div class="plan-bar" aria-label="${esc(b.txt)}"><i style="width:${pct(Math.min(b.now, 1))}%"></i>${p.state === 'now' ? `<span class="plan-exp" style="left:${pct(Math.min(b.exp, 1))}%"></span>` : ''}</div>
+              <p class="dsub mono">${esc(b.txt)}${p.state === 'now' ? ' ・縦線は昨日までの予定' : ''}</p>
+            </li>`;
+          }).join('')}
+        </ol>
+        <label class="plan-exam note">試験日 <input type="date" id="exam-date" value="${esc(S.plan.exam)}"></label>
+      </section>`;
+  }
+
   // 単語帳のデッキ。覚えたかどうかはデッキごとに別の保存先に記録する
   const DECKS = {
     cards: { title: 'サービス単語帳', list: CARDS, store: () => S.cards, nameLabel: 'サービス', descLabel: 'どんなサービス？' },
@@ -254,6 +384,8 @@
           <button type="button" class="btn primary block" data-action="quest" data-d="0">ミックス10問で始める</button>
         </div>
       </section>
+
+      ${planHtml()}
 
       <section class="modes" aria-label="モード">
         ${(() => {
@@ -373,9 +505,10 @@
   function begin(spec) {
     let qs, label;
     if (spec.mode === 'quest') {
-      const pool = spec.d ? QUESTIONS.filter((q) => q.d === spec.d) : QUESTIONS;
+      const pool = spec.ds ? QUESTIONS.filter((q) => spec.ds.includes(q.d))
+        : spec.d ? QUESTIONS.filter((q) => q.d === spec.d) : QUESTIONS;
       qs = pickQuest(pool, QUEST_SIZE);
-      label = spec.d ? `${DOMAINS[spec.d - 1].code} ${DOMAINS[spec.d - 1].name}` : 'ミックス10問';
+      label = spec.ds ? `プラン：${spec.label}` : spec.d ? `${DOMAINS[spec.d - 1].code} ${DOMAINS[spec.d - 1].name}` : 'ミックス10問';
     } else if (spec.mode === 'mock') {
       const m = MOCKS[spec.size];
       qs = shuffle(Object.entries(m.counts).flatMap(([d, n]) => shuffle(QUESTIONS.filter((q) => q.d === +d)).slice(0, n)));
@@ -528,6 +661,7 @@
       const score = Math.round((correct / items.length) * 1000);
       run.score = score;
       const bestKey = run.spec.size === 'full' ? 'full' : 'mock';
+      if (run.spec.size === 'full') S.plan.full++;
       S.best[bestKey] = Math.max(S.best[bestKey], score);
       const gain = correct * 8 + (run.timeout ? 0 : MOCKS[run.spec.size].bonus);
       run.xp += gain;
@@ -1184,6 +1318,11 @@
     switch (el.dataset.action) {
       case 'home': show('home'); break;
       case 'quest': begin({ mode: 'quest', d: Number(el.dataset.d) || 0 }); break;
+      case 'plan-quest': {
+        const ph = planNow().cur;
+        if (ph && ph.ds) begin({ mode: 'quest', ds: ph.ds, label: ph.name });
+        break;
+      }
       case 'mock': begin({ mode: 'mock', size: 'mini' }); break;
       case 'full': begin({ mode: 'mock', size: 'full' }); break;
       case 'review': begin({ mode: 'review' }); break;
@@ -1210,6 +1349,14 @@
       case 'reset-yes': S = blank(); save(); toast('学習記録をリセットしました'); show('home'); break;
       case 'reset-no': renderHome(); break;
     }
+  });
+
+  // 試験日の変更
+  document.addEventListener('change', (e) => {
+    if (e.target.id !== 'exam-date') return;
+    const v = e.target.value;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) { S.plan.exam = v; S.plan.day = null; save(); toast('試験日に合わせてプランを組み直しました'); }
+    renderHome();
   });
 
   document.addEventListener('keydown', (e) => {
