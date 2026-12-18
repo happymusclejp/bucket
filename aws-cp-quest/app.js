@@ -51,6 +51,8 @@
   const showInstallTip = isIOS && !isStandalone && !inFrame;
 
   // ───────── 保存データ ─────────
+  // 今日の記録。n: 解いた数(タイピング含む)、qn: 4択の回答数、c: 4択の正解数、d: ドメイン番号 → [回答数, 正解数]
+  const freshToday = (date) => ({ date, n: 0, qn: 0, c: 0, d: {} });
   const blank = () => ({
     xp: 0,
     answered: 0,
@@ -59,7 +61,7 @@
     terms: {},    // 用語 → 1 (覚えた)
     typing: {},   // サービス名 → { box, due, seen, miss } (思い出しタイピングの覚え具合)
     streak: { last: null, days: 0 },
-    today: { date: null, n: 0 },
+    today: freshToday(null),
     badges: {},
     best: { speed: 0, mock: 0, full: 0, combo: 0, tcpm: 0 },
     plan: { exam: PLAN_EXAM_DEFAULT, full: 0, day: null }, // 学習プラン: 試験日、本番模試を解いた回数、その日の始めの解いた問題数
@@ -74,6 +76,7 @@
         s.terms = s.terms || {};
         s.typing = s.typing || {};
         s.plan = Object.assign(blank().plan, s.plan);
+        s.today = Object.assign(freshToday(null), s.today);
         return s;
       }
     } catch (e) { /* 保存領域が使えない環境ではメモリ上だけで動かす */ }
@@ -81,6 +84,7 @@
   }
   function save() {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch (e) { /* 同上 */ }
+    syncStage();
   }
 
   let S = load();
@@ -108,7 +112,7 @@
 
   function touchDay() {
     const t = ymd();
-    if (S.today.date !== t) S.today = { date: t, n: 0 };
+    if (S.today.date !== t) S.today = freshToday(t);
     streakBump(t);
   }
   const todayCount = () => (S.today.date === ymd() ? S.today.n : 0);
@@ -143,6 +147,11 @@
     if (ok) { r.c++; r.last = 1; } else { r.last = 0; r.w++; }
     S.answered++;
     S.today.n++;
+    S.today.qn++;
+    if (ok) S.today.c++;
+    const dd = S.today.d[q.d] || (S.today.d[q.d] = [0, 0]);
+    dd[0]++;
+    if (ok) dd[1]++;
   }
 
   function domainStats(d) {
@@ -492,8 +501,10 @@
       ${showInstallTip ? `
       <p class="panel install-tip">iPhone では、Safari の<b>共有ボタン →「ホーム画面に追加」</b>でアプリとして使えます。オフラインでも動きます。学習記録はホーム画面のアプリ側に別で保存されるので、最初からアプリで始めるのがおすすめです。</p>` : ''}
 
+      ${syncHtml()}
+
       <div class="home-foot">
-        <span>記録はこのブラウザの中だけに保存されます。</span>
+        <span>${syncOn() ? '記録はこのブラウザに保存し、1日のまとめだけを連携先へ送ります。' : '記録はこのブラウザの中だけに保存されます。'}</span>
         <span id="reset-area"><button type="button" class="link" data-action="reset">学習記録をリセット</button></span>
       </div>`;
   }
@@ -1360,6 +1371,9 @@
         break;
       case 'reset-yes': S = blank(); save(); toast('学習記録をリセットしました'); show('home'); break;
       case 'reset-no': renderHome(); break;
+      case 'sync-save': syncConnect($('#sync-code').value); break;
+      case 'sync-now': syncFlush().then(renderSyncStatus); break;
+      case 'sync-clear': syncDisconnect(); break;
     }
   });
 
@@ -1390,6 +1404,190 @@
     }
   });
 
+  // ───────── 記録の連携 (Obsidian の学習ログへ1日1行) ─────────
+  // 送るのはその日のまとめだけ。連携コード(https://…/#トークン)はこの端末の localStorage にだけ置き、コードには書かない。
+  // 送信は日付ごとの上書き(PUT)なので、何回送っても1日1行。送れなかった分は outbox に残して、次に開いたときや電波が戻ったときに送る。
+  // サーバーが落ちていても、ここで起きたエラーはアプリの動作に影響させない。
+  const SYNC_KEY = 'clf-c02-quest-sync-v1';
+  const SYNC_KEEP_DAYS = 60;
+  const SYNC_DELAY = 15000;
+  const SYNC_TIMEOUT = 8000;
+  let syncTimer = null;
+  let syncBusy = false;
+
+  function syncLoad() {
+    try {
+      const raw = localStorage.getItem(SYNC_KEY);
+      if (raw) return Object.assign({ url: '', token: '', outbox: {}, sent: {}, last: null }, JSON.parse(raw));
+    } catch (e) { /* 読めなければ未設定扱い */ }
+    return { url: '', token: '', outbox: {}, sent: {}, last: null };
+  }
+  function syncSave(cfg) {
+    const keep = (o) => Object.fromEntries(Object.keys(o).sort().slice(-SYNC_KEEP_DAYS).map((k) => [k, o[k]]));
+    cfg.outbox = keep(cfg.outbox);
+    cfg.sent = keep(cfg.sent);
+    try { localStorage.setItem(SYNC_KEY, JSON.stringify(cfg)); } catch (e) { /* 保存できなくても学習は続けられる */ }
+  }
+  const syncOn = (cfg = syncLoad()) => !!(cfg.url && cfg.token);
+
+  function daySummary() {
+    const t = S.today;
+    const d = {};
+    const weak = [];
+    for (const dm of DOMAINS) {
+      const v = t.d && t.d[dm.id];
+      if (!v || !v[0]) continue;
+      d[dm.id] = [v[0], v[1]];
+      if (v[0] >= 3 && v[1] / v[0] < 0.7) weak.push(dm.id);
+    }
+    weak.sort((a, b) => d[a][1] / d[a][0] - d[b][1] / d[b][0]);
+    return { v: 1, date: t.date, n: t.n, qn: t.qn, c: t.c, d, weak, streak: streakNow(), ready: pct(readiness()) };
+  }
+
+  function syncStage() {
+    try {
+      const cfg = syncLoad();
+      if (!syncOn(cfg)) return;
+      if (S.today.date !== ymd() || S.streak.last !== S.today.date) return;
+      const sum = daySummary();
+      const j = JSON.stringify(sum);
+      if (cfg.sent[sum.date] === j || JSON.stringify(cfg.outbox[sum.date]) === j) return;
+      cfg.outbox[sum.date] = sum;
+      syncSave(cfg);
+      clearTimeout(syncTimer);
+      syncTimer = setTimeout(() => syncFlush(), SYNC_DELAY);
+    } catch (e) { /* 連携の失敗で学習を止めない */ }
+  }
+
+  async function syncFetch(cfg, path, init = {}) {
+    const ctrl = new AbortController();
+    const tm = setTimeout(() => ctrl.abort(), SYNC_TIMEOUT);
+    try {
+      return await fetch(cfg.url + path, {
+        ...init,
+        cache: 'no-store',
+        signal: ctrl.signal,
+        headers: { Authorization: `Bearer ${cfg.token}`, ...(init.body ? { 'Content-Type': 'application/json' } : {}) },
+      });
+    } finally {
+      clearTimeout(tm);
+    }
+  }
+
+  async function syncFlush(keepalive = false) {
+    clearTimeout(syncTimer);
+    if (syncBusy || !syncOn()) return;
+    if (navigator.onLine === false) return;
+    syncBusy = true;
+    try {
+      for (const date of Object.keys(syncLoad().outbox).sort()) {
+        const cfg = syncLoad();
+        const body = JSON.stringify(cfg.outbox[date]);
+        if (!body) continue;
+        let res;
+        try {
+          res = await syncFetch(cfg, `/v1/days/${date}`, { method: 'PUT', body, keepalive });
+        } catch (e) {
+          cfg.last = { at: Date.now(), ok: false, why: navigator.onLine === false ? 'offline' : 'network' };
+          syncSave(cfg);
+          break;
+        }
+        const now = syncLoad();
+        if (res.ok || res.status === 400) {
+          if (JSON.stringify(now.outbox[date]) === body) delete now.outbox[date];
+          if (res.ok) now.sent[date] = body;
+          now.last = { at: Date.now(), ok: res.ok, why: res.ok ? '' : 'rejected' };
+          syncSave(now);
+        } else {
+          now.last = { at: Date.now(), ok: false, why: res.status === 401 ? 'auth' : 'server' };
+          syncSave(now);
+          break;
+        }
+      }
+    } catch (e) {
+      /* 想定外のエラーも握りつぶして、次の機会に送り直す */
+    } finally {
+      syncBusy = false;
+    }
+  }
+
+  function syncStart() {
+    if (!syncOn()) return;
+    syncStage();
+    syncFlush();
+    window.addEventListener('online', () => syncFlush());
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') syncFlush(true); });
+  }
+
+  async function syncConnect(code) {
+    let url, token;
+    try {
+      const u = new URL(String(code || '').trim());
+      token = decodeURIComponent(u.hash.slice(1));
+      if (u.protocol !== 'https:' || token.length < 32) throw new Error('format');
+      url = u.origin + u.pathname.replace(/\/+$/, '');
+    } catch (e) {
+      toast('連携コードの形がちがうみたいです(https://…/#… の形)');
+      return;
+    }
+    const cfg = Object.assign(syncLoad(), { url, token, last: null });
+    try {
+      const res = await syncFetch(cfg, '/v1/ping');
+      if (res.status === 401) { toast('連携コードが合っていません'); return; }
+      if (!res.ok) throw new Error(String(res.status));
+    } catch (e) {
+      toast('連携先につながりませんでした。電波を確認してもう一度試してください');
+      return;
+    }
+    const first = !syncOn();
+    syncSave(cfg);
+    if (first) syncStart();
+    else { syncStage(); await syncFlush(); }
+    toast('Obsidian の学習ログと連携しました');
+    renderHome();
+  }
+
+  function syncDisconnect() {
+    try { localStorage.removeItem(SYNC_KEY); } catch (e) { /* 同上 */ }
+    toast('連携を解除しました');
+    renderHome();
+  }
+
+  function syncStatusText() {
+    const cfg = syncLoad();
+    if (!syncOn(cfg)) return '未設定';
+    const waiting = Object.keys(cfg.outbox).length;
+    const L = cfg.last;
+    const when = L ? new Date(L.at).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+    const why = { offline: 'オフライン', network: 'つながらない', auth: '連携コードが無効', server: 'サーバー側のエラー', rejected: '送ったデータが受け付けられなかった' };
+    let txt = L && L.ok ? `連携中・最後に送ったのは ${when}` : L ? `連携中・${when} に送れず(${why[L.why] || L.why})` : '連携中・まだ送っていません';
+    if (waiting) txt += `・未送信 ${waiting}日分(次に開いたときに送ります)`;
+    return txt;
+  }
+  function renderSyncStatus() {
+    const el = $('#sync-status');
+    if (el) el.textContent = syncStatusText();
+  }
+
+  function syncHtml() {
+    const on = syncOn();
+    return `
+      <details class="panel sync">
+        <summary>記録の連携(Obsidian)</summary>
+        <p class="note">その日に解いた数・正答率・苦手ドメイン・連続日数だけを、1日1行の学習ログとして送ります。問題ごとの記録は送りません。</p>
+        <p class="note mono" id="sync-status">${esc(syncStatusText())}</p>
+        ${on ? `
+        <div class="sync-row">
+          <button type="button" class="btn sm" data-action="sync-now">今すぐ送る</button>
+          <button type="button" class="link" data-action="sync-clear">連携を解除</button>
+        </div>` : `
+        <div class="sync-row">
+          <input id="sync-code" class="sync-input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="連携コードを貼り付け" aria-label="連携コード">
+          <button type="button" class="btn sm" data-action="sync-save">連携する</button>
+        </div>`}
+      </details>`;
+  }
+
   // PWA: オフラインで動くように Service Worker を登録する(HTTPS か localhost で単体表示のときだけ)
   function registerServiceWorker() {
     try {
@@ -1403,7 +1601,8 @@
 
   // 起動
   document.documentElement.lang = 'ja';
-  if (S.today.date !== ymd()) S.today = { date: ymd(), n: 0 };
+  if (S.today.date !== ymd()) S.today = freshToday(ymd());
   show('home');
   registerServiceWorker();
+  syncStart();
 })();
