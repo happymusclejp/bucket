@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#f7f5f0">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
-<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="apple-touch-icon" href="icon.svg">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Inter:wght@500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
@@ -42,6 +42,13 @@ ol.ex .v{font:600 14px Inter,sans-serif;white-space:nowrap}
 .alt .skip{color:var(--red)}
 .link{min-height:44px;font-size:14px;color:var(--sub);text-decoration:underline;text-underline-offset:5px}
 .swap{margin-top:4px}
+.big.ok{color:var(--ok)}.big.rest{color:var(--rest)}.big.skip{color:var(--red)}
+.kick{margin-top:6px;font:700 13px Inter,"Noto Sans JP",sans-serif;letter-spacing:.08em}.kick.ok{color:var(--ok)}.kick.rest{color:var(--rest)}.kick.skip{color:var(--red)}
+.stamp{display:flex;align-items:center;justify-content:center;min-height:56px;margin-top:18px;padding:10px 18px;border-radius:999px;font-weight:700;font-size:16px;color:var(--bg);text-align:center}
+.stamp.ok{background:var(--ok)}.stamp.rest{background:var(--rest)}.stamp.skip{background:var(--red)}
+.clfleft{margin:12px 0 0;font-weight:700;font-size:14px;color:var(--red)}
+.undo{display:block;margin-top:22px}
+@media(prefers-reduced-motion:no-preference){.stamp.pop{animation:pop .35s ease-out}@keyframes pop{0%{transform:scale(.9);opacity:0}70%{transform:scale(1.03);opacity:1}100%{transform:scale(1)}}}
 .donel{display:flex;align-items:center;gap:16px;margin-top:14px;font-weight:700;font-size:17px}
 .donel.ok{color:var(--ok)}.donel.rest{color:var(--rest)}.donel.skip{color:var(--red)}
 .restline{margin:16px 0 0;font-size:15px;line-height:1.8;color:var(--sub)}
@@ -133,7 +140,7 @@ const W='日月火水木金土';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const week=s=>Math.floor((parse(s)-parse(START))/864e5/7)+1;
 
-let mem=null, saved=true, pick=0;
+let mem=null, saved=true, pick=0, justDone=null;
 const blank={r:{},w:{}};
 function load(){try{const t=localStorage.getItem(KEY);return t?JSON.parse(t):structuredClone(blank)}catch(e){saved=false;return mem??structuredClone(blank)}}
 function save(){rot=null;try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){saved=false;mem=st}if(typeof sStage==='function')sStage()}
@@ -211,7 +218,7 @@ function clfStreak(today){let n=0,s=st.r['C'+today]?.s==='done'?today:add(today,
 function wavg(from){const v=[];for(let i=0;i<7;i++){const x=st.w[add(from,i)];if(x)v.push(x)}return v.length?v.reduce((a,b)=>a+b)/v.length:null}
 const LBL={done:['やった','ok'],plan:['休み（予定）','rest'],pain:['休み（痛み・体調）','rest'],skip:['サボった','skip']};
 
-function report(id,s,date,k){pick=0;st.r[id]={s,d:date,t:Date.now(),late:date<ymd(new Date())};if(k&&k!=='W')st.r[id].k=k;save();draw()}
+function report(id,s,date,k){pick=0;if(!id.startsWith('C')&&date===ymd(new Date())){justDone=id;scrollTo({top:0,behavior:'smooth'})}st.r[id]={s,d:date,t:Date.now(),late:date<ymd(new Date())};if(k&&k!=='W')st.r[id].k=k;save();draw()}
 function undo(id){delete st.r[id];save();draw()}
 
 const BIG={P:'PUSH',U:'PULL',L:'LEGS',W:'RUN'};
@@ -248,10 +255,14 @@ function draw(){
   let hero='';
   if(doneToday.length){
     const it=doneToday[0],m=menu(it.t,it.d),x=st.r[it.id],left=open.filter(o=>o.t!=='W');
-    hero=`<div class="date">${dline}</div><h1 class="big${it.t==='W'?' red':''}">${BIG[it.t]}</h1>
-      <div class="donel ${LBL[x.s][1]}">${x.s==='done'?'✓ やった':LBL[x.s][0]}<button class="link" data-u="${it.id}">取り消す</button></div>
-      ${x.s==='skip'?'<p class="sub">理由はチャットで聞きます。</p>':''}
-      <p class="streak">${sline}</p>${left.length?`<p class="sub">今週の残り：${left.map(o=>BIG[o.t]).join('・')}（金曜まで）</p>`:''}${pain}`;
+    const V={done:['DONE','ok','✓ 今日のノルマ達成。おつかれさまでした'],plan:['REST','rest','今日は休み（予定）'],pain:['REST','rest','今日は休み（痛み・体調）'],skip:['SKIP','skip','サボり。理由はチャットで聞きます']}[x.s];
+    const clfLeft=x.s==='done'&&today>=FIRST&&today<=CLF_END&&st.r['C'+today]?.s!=='done';
+    hero=`<div class="date">${dline}</div><div class="kick ${V[1]}">${BIG[it.t]} ・ ${x.s==='done'?'終わり':LBL[x.s][0]}</div><h1 class="big ${V[1]}">${V[0]}</h1>
+      <div class="stamp ${V[1]}${justDone===it.id?' pop':''}" role="status">${clfLeft?`✓ ${BIG[it.t]}は達成`:V[2]}</div>
+      ${clfLeft?'<p class="clfleft">あとCLF20分で、今日のノルマ完了です。</p>':''}
+      <p class="streak">${sline}</p>${left.length?`<p class="sub">今週の残り：${left.map(o=>BIG[o.t]).join('・')}（金曜まで）</p>`:''}${pain}
+      <button class="link undo" data-u="${it.id}">取り消す</button>`;
+    justDone=null;
   }else if(open.length){
     const it=open[pick%open.length],m=menu(it.t,it.d),others=open.filter(o=>o!==it);
     const note=it.t==='W'&&dow(today)===6?'今日できないなら明日に回せます。':week(today)<=2&&it.t!=='W'?(it.t==='L'?'脚は軽め。どの種目も2〜3回余力を残す。':'最後のジョグの分、余力は残して終わる。'):'';
