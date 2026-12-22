@@ -199,7 +199,7 @@ function draw(){
   const notes=[];
   if(today<painUntil())notes.push('痛みモード中。全力系とジャンプ系は外しています。');
   const head=`<div class="phase">${esc(p.name)}・${week(today)}週目</div>`;
-  const ntf=it=>(week(today)<=1&&it&&it.t!=='W'?['初回の週なので重さは軽め。どの種目も2〜3回余力を残して終わります。']:[]).concat(notes).map(n=>`<div class="note">${esc(n)}</div>`).join('');
+  const ntf=it=>(week(today)<=2&&it&&it.t!=='W'?[it.t==='L'?'脚は走りを戻す間なので軽め。どの種目も2〜3回余力を残して終わります。':'最後のジョグの分、余力は残して終わります。']:[]).concat(notes).map(n=>`<div class="note">${esc(n)}</div>`).join('');
   if(doneToday.length){
     const it=doneToday[0],m=menu(it.t,it.d),x=st.r[it.id];
     const left=open.filter(o=>o.t!=='W');
