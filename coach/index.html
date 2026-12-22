@@ -49,6 +49,19 @@ ol.ex .v{font:600 14px Inter,sans-serif;white-space:nowrap}
 .clfleft{margin:12px 0 0;font-weight:700;font-size:14px;color:var(--red)}
 .undo{display:block;margin-top:22px}
 @media(prefers-reduced-motion:no-preference){.stamp.pop{animation:pop .35s ease-out}@keyframes pop{0%{transform:scale(.9);opacity:0}70%{transform:scale(1.03);opacity:1}100%{transform:scale(1)}}}
+.hsub{margin:10px 0 0;font-size:14px;color:var(--sub)}
+.hlist{margin-top:14px;border-top:1px solid var(--line)}
+.hrow{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);font-weight:700;font-size:16px}
+.hrow b{font-size:14px}.hrow b.ok{color:var(--ok)}.hrow b.rest{color:var(--rest)}.hrow b.skip{color:var(--red)}.hrow b.todo{color:var(--mute)}
+.card{margin-top:22px;border-top:2px solid var(--ink);padding-top:12px}
+.card.ok{border-top-color:var(--ok)}.card.rest{border-top-color:var(--rest)}.card.skip{border-top-color:var(--red)}
+.ch{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.kind{font:800 34px/1 "Barlow Condensed",sans-serif}
+.chip{display:inline-flex;align-items:center;min-height:32px;padding:0 14px;border-radius:999px;font-weight:700;font-size:14px}
+.chip.ok{background:var(--ok);color:var(--bg)}.chip.rest{background:var(--rest);color:var(--bg)}.chip.skip{background:var(--red);color:var(--bg)}.chip.todo{border:1.5px solid var(--mute);color:var(--sub)}
+.det{margin-top:12px}.det summary{cursor:pointer;font-weight:700;font-size:14px;min-height:44px;display:flex;align-items:center}
+.det summary::marker{color:var(--mute)}
+@media(prefers-reduced-motion:no-preference){.pop{animation:pop .4s ease-out}.chip.ok{animation:none}.card.pop .chip{animation:pop .4s ease-out}}
 .donel{display:flex;align-items:center;gap:16px;margin-top:14px;font-weight:700;font-size:17px}
 .donel.ok{color:var(--ok)}.donel.rest{color:var(--rest)}.donel.skip{color:var(--red)}
 .restline{margin:16px 0 0;font-size:15px;line-height:1.8;color:var(--sub)}
@@ -218,7 +231,7 @@ function clfStreak(today){let n=0,s=st.r['C'+today]?.s==='done'?today:add(today,
 function wavg(from){const v=[];for(let i=0;i<7;i++){const x=st.w[add(from,i)];if(x)v.push(x)}return v.length?v.reduce((a,b)=>a+b)/v.length:null}
 const LBL={done:['やった','ok'],plan:['休み（予定）','rest'],pain:['休み（痛み・体調）','rest'],skip:['サボった','skip']};
 
-function report(id,s,date,k){pick=0;if(!id.startsWith('C')&&date===ymd(new Date())){justDone=id;scrollTo({top:0,behavior:'smooth'})}st.r[id]={s,d:date,t:Date.now(),late:date<ymd(new Date())};if(k&&k!=='W')st.r[id].k=k;save();draw()}
+function report(id,s,date,k){pick=0;if(date===ymd(new Date())){justDone=id;scrollTo({top:0,behavior:'smooth'})}st.r[id]={s,d:date,t:Date.now(),late:date<ymd(new Date())};if(k&&k!=='W')st.r[id].k=k;save();draw()}
 function undo(id){delete st.r[id];save();draw()}
 
 const BIG={P:'PUSH',U:'PULL',L:'LEGS',W:'RUN'};
@@ -252,39 +265,52 @@ function draw(){
   const list=its=>`<ol class="ex">${its.map(x=>{const[a,b]=splitSet(x);return`<li><span class="n">${esc(a)}</span><span class="v">${esc(b)}</span></li>`}).join('')}</ol>`;
   const bar=its=>{const seg=meter(its);if(!seg)return'';const tot=seg.reduce((a,b)=>a+b[1],0);
     return`<div class="meter" aria-label="${esc(its[0])}">${seg.map(([k,v])=>`<i class="${k==='ジョグ'?'j':'w'}" style="flex:${v}"></i>`).join('')}</div><div class="legend"><span>■ ジョグ</span><span>□ ウォーク・合計${tot}分</span></div>`};
-  let hero='';
+  // --- workout card
+  const ST={done:['✓ やった','ok'],plan:['休み（予定）','rest'],pain:['休み（体調）','rest'],skip:['サボった','skip']};
+  const chip=(x)=>x?`<span class="chip ${ST[x.s][1]}">${ST[x.s][0]}</span>`:'<span class="chip todo">まだ</span>';
+  const menuBox=(t,d,open)=>{const m=menu(t,d);return`<details class="det"${open?' open':''}><summary>メニューを見る</summary>${t==='W'?bar(m.items):''}${list(m.items)}</details>`};
+  let gym='',gymState=null,gymDue=false;
   if(doneToday.length){
-    const it=doneToday[0],m=menu(it.t,it.d),x=st.r[it.id],left=open.filter(o=>o.t!=='W');
-    const V={done:['DONE','ok','✓ 今日のノルマ達成。おつかれさまでした'],plan:['REST','rest','今日は休み（予定）'],pain:['REST','rest','今日は休み（痛み・体調）'],skip:['SKIP','skip','サボり。理由はチャットで聞きます']}[x.s];
-    const clfLeft=x.s==='done'&&today>=FIRST&&today<=CLF_END&&st.r['C'+today]?.s!=='done';
-    hero=`<div class="date">${dline}</div><div class="kick ${V[1]}">${BIG[it.t]} ・ ${x.s==='done'?'終わり':LBL[x.s][0]}</div><h1 class="big ${V[1]}">${V[0]}</h1>
-      <div class="stamp ${V[1]}${justDone===it.id?' pop':''}" role="status">${clfLeft?`✓ ${BIG[it.t]}は達成`:V[2]}</div>
-      ${clfLeft?'<p class="clfleft">あとCLF20分で、今日のノルマ完了です。</p>':''}
-      <p class="streak">${sline}</p>${left.length?`<p class="sub">今週の残り：${left.map(o=>BIG[o.t]).join('・')}（金曜まで）</p>`:''}${pain}
-      <button class="link undo" data-u="${it.id}">取り消す</button>`;
-    justDone=null;
+    const it=doneToday[0],x=st.r[it.id],left=open.filter(o=>o.t!=='W');gymDue=true;gymState=x.s;
+    gym=`<section class="card ${ST[x.s][1]}${justDone===it.id?' pop':''}"><div class="ch"><b class="kind">${BIG[it.t]}</b>${chip(x)}</div>
+      ${x.s==='skip'?'<p class="sub">理由はチャットで聞きます。</p>':''}
+      <p class="streak">${sline}</p>${left.length?`<p class="sub">今週の残り：${left.map(o=>BIG[o.t]).join('・')}（金曜まで）</p>`:''}
+      ${menuBox(it.t,it.d,false)}<button class="link undo" data-u="${it.id}">取り消す</button></section>`;
   }else if(open.length){
-    const it=open[pick%open.length],m=menu(it.t,it.d),others=open.filter(o=>o!==it);
+    const it=open[pick%open.length],others=open.filter(o=>o!==it);gymDue=true;
     const note=it.t==='W'&&dow(today)===6?'今日できないなら明日に回せます。':week(today)<=2&&it.t!=='W'?(it.t==='L'?'脚は軽め。どの種目も2〜3回余力を残す。':'最後のジョグの分、余力は残して終わる。'):'';
-    hero=`<div class="date">${dline}</div><h1 class="big${it.t==='W'?' red':''}">${BIG[it.t]}</h1>
-      <p class="sub">${esc(SUB[it.t])}。${esc(note)}</p><p class="streak">${sline}</p>${pain}${it.t==='W'?bar(m.items):''}${list(m.items)}
-      <div class="foot">${buttons(it.id,today,it.t)}</div>${others.length?`<button class="link swap" data-swap="1">今日は${others.map(o=>BIG[o.t]).join('・')}にする</button>`:''}`;
+    gym=`<section class="card"><div class="ch"><b class="kind">${BIG[it.t]}</b>${chip(null)}</div>
+      <p class="sub">${esc(SUB[it.t])}。${esc(note)}</p><p class="streak">${sline}</p>
+      ${menuBox(it.t,today,false)}
+      <div class="foot">${buttons(it.id,today,it.t)}</div>${others.length?`<button class="link swap" data-swap="1">今日は${others.map(o=>BIG[o.t]).join('・')}にする</button>`:''}</section>`;
   }else{
-    const we=dow(today)===6||dow(today)===0;
-    const nx={t:we?rotNext:'W'};
-    hero=`<div class="date">${dline}</div><h1 class="big">REST</h1>
-      <p class="restline">${we?'今週の練習はおわり。次は月曜から。':'平日のメニューは今週分おわり。次は週末ラン。'}</p>
-      <p class="streak">${sline}</p>${pain}<div class="next"><span>次のメニュー</span><b>${BIG[nx.t]}</b></div>`;
+    const we=dow(today)===6||dow(today)===0,nx=we?rotNext:'W';
+    gym=`<section class="card rest"><div class="ch"><b class="kind">REST</b><span class="chip rest">練習なし</span></div>
+      <p class="sub">${we?'今週の練習はおわり。次は月曜から。':'平日のメニューは今週分おわり。次は週末ラン。'}</p>
+      <p class="streak">${sline}</p><div class="next"><span>次のメニュー</span><b>${BIG[nx]}</b></div></section>`;
   }
-  $('hero').innerHTML=hero;
+  // --- CLF card
   const q=quest(today),end=q?.exam&&/^\d{4}-\d\d-\d\d$/.test(q.exam)?q.exam:CLF_END;
-  if(today<=end){const c=st.r['C'+today];
+  let clf='',clfDue=false,c=null;
+  if(today<=end&&today>=FIRST){c=st.r['C'+today];clfDue=true;
     if(!c&&q&&q.n>0){st.r['C'+today]={s:'done',d:today,t:Date.now(),auto:q.n};save();return draw()}
     const days=Math.round((parse(end)-parse(today))/864e5);
-    $('clf').className='sect';$('clf').innerHTML=`<div class="lab">CLF-C02 ・ ${md(end)}まで${days}日</div><div class="num">${c?.auto?c.auto:c?'20':'0'}<small>${c?.auto?'問':'分'}</small></div>
-      <p class="meta">${c?(c.auto?'クエストで解いたので、今日の20分は済み。':'今日の20分は済み。'):'今日はまだ。毎日20分。'}${q?` 連続${q.days}日。`:` 連続${clfStreak(today)}日。`}</p>
-      <div class="rowb">${c?(c.auto?'':`<button class="link" data-u="C${today}">取り消す</button>`):`<button class="pill" data-r="C${today}|done|${today}">20分やった</button>`}<a class="pill out" href="${CLF_URL}" target="_blank" rel="noopener">クエストを開く</a></div>`;
-  }else $('clf').className='hide';
+    clf=`<section class="card${c?' ok':''}${justDone==='C'+today?' pop':''}"><div class="ch"><b class="kind">CLF</b>${c?`<span class="chip ok">✓ ${c.auto?c.auto+'問':'20分'}</span>`:'<span class="chip todo">まだ</span>'}</div>
+      <p class="sub">${c?(c.auto?'クエストで解いたので、今日の20分は済み。':'今日の20分は済み。'):'毎日20分。'} ${md(end)}まで${days}日・連続${q?q.days:clfStreak(today)}日</p>
+      <div class="rowb">${c?(c.auto?'':`<button class="link" data-u="C${today}">取り消す</button>`):`<button class="pill" data-r="C${today}|done|${today}">20分やった</button>`}<a class="pill out" href="${CLF_URL}" target="_blank" rel="noopener">クエストを開く</a></div></section>`;
+  }
+  // --- header: today at a glance
+  const leftN=(gymDue&&!gymState?1:0)+(clfDue&&!c?1:0);
+  const allDone=leftN===0,skipped=gymState==='skip';
+  const headCls=!allDone?'':skipped?'skip':'ok',headTxt=!allDone?`${leftN} LEFT`:skipped?'SKIP':(gymDue||clfDue)?'DONE':'REST';
+  const popHead=allDone&&justDone;
+  const row=(k,txt,cls)=>`<div class="hrow"><span>${k}</span><b class="${cls}">${txt}</b></div>`;
+  const hrows=[gymDue?row(BIG[(doneToday[0]||open[pick%open.length]).t],gymState?ST[gymState][0]:'まだ',gymState?ST[gymState][1]:'todo'):row('筋トレ','今日はなし','rest'),clfDue?row('CLF 20分',c?'✓ やった':'まだ',c?'ok':'todo'):''].join('');
+  $('hero').innerHTML=`<div class="date">${dline}</div><h1 class="big ${headCls}${popHead?' pop':''}">${headTxt}</h1>
+    <p class="hsub">${allDone?(skipped?'今日は終わり。サボった理由はチャットで聞きます。':'今日のノルマは全部おわり。おつかれさまでした。'):'今日のノルマ'}</p>
+    <div class="hlist">${hrows}</div>${pain}${gym}`;
+  justDone=null;
+  $('clf').className=clf?'':'hide';$('clf').innerHTML=clf;
   const a=wavg(m0),b=wavg(add(m0,-7));
   $('wnum').innerHTML=a?`${a.toFixed(1)}<small>kg</small>`:`—<small>kg</small>`;
   $('wmeta').textContent=a?`73kgまで${Math.max(0,a-GOAL).toFixed(1)}kg。${b?`先週の平均から ${(a-b>0?'+':'')+(a-b).toFixed(1)}kg。`:''}`:'朝、トイレのあとに測ると比べやすいです。';
