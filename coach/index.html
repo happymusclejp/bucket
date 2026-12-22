@@ -107,28 +107,32 @@ const week=s=>Math.floor((parse(s)-parse(START))/864e5/7)+1;
 let mem=null, saved=true, pick=0;
 const blank={r:{},w:{}};
 function load(){try{const t=localStorage.getItem(KEY);return t?JSON.parse(t):structuredClone(blank)}catch(e){saved=false;return mem??structuredClone(blank)}}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){saved=false;mem=st}}
+function save(){rot=null;try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){saved=false;mem=st}}
 let st=load(); st.r??={}; st.w??={};
+for(const id of Object.keys(st.r)){const mm=id.match(/^(\d{4}-\d\d-\d\d)-([ABR])$/);if(mm){const x=st.r[id];delete st.r[id];if(mm[2]!=='R'&&!st.r[mm[1]+'-g'+(mm[2]==='A'?1:2)])st.r[mm[1]+'-g'+(mm[2]==='A'?1:2)]={...x,k:mm[2]==='A'?'L':'P'}}}
 
 function phase(s){
-  if(s<='2027-01-31')return{n:0,name:'戻す期（〜1/31）',wk:['A','B']};
-  if(s<='2027-03-31')return{n:1,name:'土台期（2〜3月）',wk:['A','R','B']};
-  if(s<='2027-05-31')return{n:2,name:'スピード期（4〜5月）',wk:['A','R','B']};
-  return{n:3,name:'仕上げ期（6月〜記録会）',wk:['A','R']};
+  if(s<='2027-01-31')return{n:0,name:'戻す期（〜1/31）',g:2};
+  if(s<='2027-03-31')return{n:1,name:'土台期（2〜3月）',g:3};
+  if(s<='2027-05-31')return{n:2,name:'スピード期（4〜5月）',g:3};
+  return{n:3,name:'仕上げ期（6月〜記録会）',g:2};
 }
+const NEXT={P:'U',U:'L',L:'P'};
 function painUntil(){let u='';for(const[id,x]of Object.entries(st.r))if(x.s==='pain'&&x.d){const e=add(x.d,7);if(e>u)u=e}return u}
 function menu(t,s){
   const p=phase(s),w=week(s),pain=s<painUntil();
   const lightRun={title:'軽め（痛みモード）',items:['ウォーク20分','痛くない範囲のストレッチ','全力系はなし。痛みが3日続いたら病院へ']};
-  if(t==='A'){
+  if(t==='L'){
     const it=p.n===0?['トレッドミル ウォーク5分','スクワット 3×8','ルーマニアンデッドリフト 3×8','ブルガリアンスクワット 2×8（片脚ずつ）',w<3?'レッグカール 2×10':'ノルディックハム（補助あり）2×4','カーフレイズ 3×12',w<3?'トレッドミル ジョグ1分＋ウォーク1分を5回':'トレッドミル ジョグ12〜15分']
       :p.n===1?['スクワット 4×5','ルーマニアンデッドリフト 3×6','ブルガリアンスクワット 3×6','ノルディックハム 3×4','ボックスジャンプ 3×3','カーフレイズ 3×12']
-      :p.n===2?['ジャンプスクワット 4×3','スクワット 4×4','ルーマニアンデッドリフト 3×5','ノルディックハム 3×4','バウンディング 3×20m']
-      :['スクワット 3×3（軽め）','ノルディックハム 2×3','ジャンプスクワット 3×3','量は普段の半分'];
-    if(pain)return{title:'ジムA（下半身）痛みモード',items:it.filter(x=>!/ジャンプ|バウンディング|ノルディック|ジョグ/.test(x)).concat('脚に痛みが出る種目は飛ばす')};
-    return{title:'ジムA（下半身）',items:it};
+      :p.n===2?['先に外で加速走 30m×4（水曜・定時の日に）','ジャンプスクワット 4×3','スクワット 4×4','ルーマニアンデッドリフト 3×5','ノルディックハム 3×4','バウンディング 3×20m']
+      :['先に外で加速走 30m×3','スクワット 3×3（軽め）','ノルディックハム 2×3','ジャンプスクワット 3×3','量は普段の半分'];
+    if(pain)return{title:'Legs（脚）痛みモード',items:it.filter(x=>!/ジャンプ|バウンディング|ノルディック|ジョグ|加速走/.test(x)).concat('脚に痛みが出る種目は飛ばす')};
+    return{title:'Legs（脚）',items:it};
   }
-  if(t==='B')return{title:'ジムB（上半身・体幹）',items:['ベンチプレス 3×8','ラットプルダウン 3×10','ダンベルローイング 3×10','ダンベルショルダープレス 2×10','プランク 3×30秒','デッドバグ 2×10','その場もも上げ 3×15秒・Aマーチ 2×20歩']};
+  const lite=p.n===3,jog=p.n===0?[w<3?'トレッドミル ジョグ1分＋ウォーク1分を5回':'トレッドミル ジョグ10分']:[];
+  if(t==='P')return{title:'Push（胸・肩・三頭）',items:[`ベンチプレス ${lite?2:3}×8`,`インクラインダンベルプレス ${lite?2:3}×10`,`ショルダープレス ${lite?2:3}×8`,'サイドレイズ 3×12','トライセプスプッシュダウン 3×12',...jog]};
+  if(t==='U')return{title:'Pull（背中・二頭）',items:[`ラットプルダウン ${lite?2:3}×10`,`シーテッドロー ${lite?2:3}×10`,'ダンベルローイング 2×10','フェイスプル 3×15','ダンベルカール 3×12','デッドバグ 2×10',...jog]};
   if(pain)return lightRun;
   if(t==='R'){
     const it=p.n===1?['ジョグ10分','ドリル（Aスキップ・もも上げ）','加速走 20m×6（8〜9割）']
@@ -147,11 +151,21 @@ function menu(t,s){
   return{title:'週末ラン（土日どちらか1回）',items:it};
 }
 const monday=s=>add(s,-((dow(s)+6)%7));
-function weekItems(m){
-  const p=phase(m),out=p.wk.map(t=>({id:m+'-'+t,t,due:add(m,4),d:m,from:m}));
-  out.push({id:'W'+add(m,6),t:'W',due:add(m,6),d:add(m,6),from:add(m,5)});
-  return out.filter(it=>it.due>=FIRST);
+let rot=null;
+function rotation(){
+  const today=ymd(new Date()),map={};let next='P';
+  for(let m=monday(FIRST);m<=today;m=add(m,7)){
+    const p=phase(m),out=[];let hyp=null;
+    for(let i=1;i<=p.g;i++){const id=`${m}-g${i}`,x=st.r[id];let t;
+      if(x){t=x.k||(hyp?NEXT[hyp]:next);if(x.s==='done')next=NEXT[t];else hyp=t}
+      else{hyp=hyp?NEXT[hyp]:next;t=hyp}
+      out.push({id,t,due:add(m,4),d:m,from:m})}
+    out.push({id:'W'+add(m,6),t:'W',due:add(m,6),d:add(m,6),from:add(m,5)});
+    map[m]=out.filter(it=>it.due>=FIRST);
+  }
+  return map;
 }
+function weekItems(m){rot??=rotation();return rot[m]||[]}
 function dueList(today){const l=[];for(let m=monday(FIRST);m<=today;m=add(m,7))l.push(...weekItems(m));return l}
 function openNow(today){
   const m=monday(today),d=dow(today),we=d===6||d===0;
@@ -167,24 +181,25 @@ function clfStreak(today){let n=0,s=st.r['C'+today]?.s==='done'?today:add(today,
 function wavg(from){const v=[];for(let i=0;i<7;i++){const x=st.w[add(from,i)];if(x)v.push(x)}return v.length?v.reduce((a,b)=>a+b)/v.length:null}
 const LBL={done:['やった','ok'],plan:['休み（予定）','rest'],pain:['休み（痛み・体調）','rest'],skip:['サボった','skip']};
 
-function report(id,s,date){pick=0;st.r[id]={s,d:date,t:Date.now(),late:date<ymd(new Date())};save();draw()}
+function report(id,s,date,k){pick=0;st.r[id]={s,d:date,t:Date.now(),late:date<ymd(new Date())};if(k&&k!=='W')st.r[id].k=k;save();draw()}
 function undo(id){delete st.r[id];save();draw()}
-function buttons(id,date){return `<div class="btns"><button class="main" data-r="${id}|done|${date}">やった</button><button data-r="${id}|plan|${date}">休み（予定あり）</button><button data-r="${id}|pain|${date}">休み（痛み・体調）</button><button class="skip" data-r="${id}|skip|${date}">サボった</button></div>`}
+function buttons(id,date,k=''){return `<div class="btns"><button class="main" data-r="${id}|done|${date}|${k}">やった</button><button data-r="${id}|plan|${date}|${k}">休み（予定あり）</button><button data-r="${id}|pain|${date}|${k}">休み（痛み・体調）</button><button class="skip" data-r="${id}|skip|${date}|${k}">サボった</button></div>`}
 
 function draw(){
+  rot=null;
   const today=ymd(new Date());
   document.getElementById('today').textContent=`${parse(today).getMonth()+1}/${parse(today).getDate()}（${W[dow(today)]}）`;
   document.getElementById('warn').innerHTML=saved?'':'<p class="warnbar">この画面では記録が残らないことがあります。試し用です。</p>';
   const p=phase(today),m0=monday(today),wk=weekItems(m0);
   const late=dueList(today).filter(it=>it.due<today&&!st.r[it.id]&&it.due>=add(today,-7));
-  document.getElementById('late').innerHTML=late.map(it=>{const m=menu(it.t,it.d);return `<section class="late"><h3>未報告：${parse(it.due).getMonth()+1}/${parse(it.due).getDate()}（${W[dow(it.due)]}）まで ${esc(m.title)}</h3>${buttons(it.id,it.due)}</section>`}).join('');
+  document.getElementById('late').innerHTML=late.map(it=>{const m=menu(it.t,it.d);return `<section class="late"><h3>未報告：${parse(it.due).getMonth()+1}/${parse(it.due).getDate()}（${W[dow(it.due)]}）まで ${esc(m.title)}</h3>${buttons(it.id,it.due,it.t)}</section>`}).join('');
   const hero=document.getElementById('hero'), rep=document.getElementById('report');
   const doneToday=wk.filter(it=>st.r[it.id]?.d===today), open=openNow(today);
   const rest=wk.filter(it=>!st.r[it.id]&&it.t!=='W'&&!open.includes(it)).concat(open.slice(1)).filter(it=>it.t!=='W');
   const notes=[];
   if(today<painUntil())notes.push('痛みモード中。全力系とジャンプ系は外しています。');
   const head=`<div class="phase">${esc(p.name)}・${week(today)}週目</div>`;
-  const ntf=it=>(week(today)===1&&it&&it.t!=='W'?['初回の週なので重さは軽め。どの種目も2〜3回余力を残して終わります。']:[]).concat(notes).map(n=>`<div class="note">${esc(n)}</div>`).join('');
+  const ntf=it=>(week(today)<=1&&it&&it.t!=='W'?['初回の週なので重さは軽め。どの種目も2〜3回余力を残して終わります。']:[]).concat(notes).map(n=>`<div class="note">${esc(n)}</div>`).join('');
   if(doneToday.length){
     const it=doneToday[0],m=menu(it.t,it.d),x=st.r[it.id];
     const left=open.filter(o=>o.t!=='W');
@@ -194,7 +209,7 @@ function draw(){
     const it=open[pick%open.length],m=menu(it.t,it.d);
     const others=open.filter(o=>o!==it);
     hero.innerHTML=`${head}<h2>${esc(m.title)}</h2><ul>${m.items.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>${it.t==='W'&&dow(today)===6?'<div class="note">今日できないなら明日（日曜）に回せます。</div>':''}${others.length?`<div class="note">今週はほかに：${others.map(o=>esc(menu(o.t,o.d).title)).join('、')}（金曜まで）</div>`:''}${ntf(it)}`;
-    rep.className='';rep.innerHTML=`<h3>今日の報告</h3>${buttons(it.id,today)}${others.length?`<p><button class="small" data-swap="1">今日は別のメニューにする</button></p>`:''}`;
+    rep.className='';rep.innerHTML=`<h3>今日の報告</h3>${buttons(it.id,today,it.t)}${others.length?`<p><button class="small" data-swap="1">今日は別のメニューにする</button></p>`:''}`;
   }else{
     const we=dow(today)===6||dow(today)===0;
     const nx=we?add(m0,7):add(m0,5);
@@ -216,7 +231,7 @@ function draw(){
     const c=st.r['C'+s]?.s==='done'?'CLF ✓':'';
     h+=`<tr><td>${parse(s).getMonth()+1}/${parse(s).getDate()}（${W[dow(s)]}）</td><td>${cells||'<span class="muted">休み</span>'}${c?`<br>${c}`:''}</td><td>${st.w[s]?st.w[s]+'kg':''}</td></tr>`}
   document.getElementById('hist').innerHTML=h;
-  document.getElementById('plan').innerHTML=[['〜1/31','戻す期','週3。ジムA・ジムB・週末ラン。走りは歩きまじりから'],['2〜3月','土台期','週4。坂ダッシュと加速走、筋トレを重く'],['4〜5月','スピード期','全力の加速、トップスピード、テンポ走'],['6月〜','仕上げ期','量を落として記録会に合わせる']].map(r=>`<tr><td>${r[0]}</td><td><b>${r[1]}</b></td><td>${r[2]}</td></tr>`).join('');
+  document.getElementById('plan').innerHTML=[['〜1/31','戻す期','週3。平日にPPLを2回（順番に回す）＋週末ラン。走りは歩きまじりから'],['2〜3月','土台期','週4。平日にPush・Pull・Legs＋週末ラン（坂ダッシュ・加速走）'],['4〜5月','スピード期','脚の日の前に加速走。週末は全力の加速とテンポ走'],['6月〜','仕上げ期','平日のジムは2回に減らして記録会に合わせる']].map(r=>`<tr><td>${r[0]}</td><td><b>${r[1]}</b></td><td>${r[2]}</td></tr>`).join('');
 }
 function logText(){
   const today=ymd(new Date());let out=[`# コーチ日報 ${add(today,-6)}〜${today}`];
@@ -231,7 +246,7 @@ function logText(){
 async function copy(t,el){try{await navigator.clipboard.writeText(t);el.textContent='コピーしました'}catch(e){el.textContent='コピーできませんでした'}}
 document.body.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
-  if(b.dataset.r){const[id,s,d]=b.dataset.r.split('|');report(id,s,d)}
+  if(b.dataset.r){const[id,s,d,k]=b.dataset.r.split('|');report(id,s,d,k)}
   else if(b.dataset.u)undo(b.dataset.u);
   else if(b.dataset.swap){pick++;draw()}
   else if(b.dataset.v){for(const v of['today','log'])document.getElementById('view-'+v).classList.toggle('hide',v!==b.dataset.v);document.querySelectorAll('nav button').forEach(x=>x.toggleAttribute('aria-current',x===b));if(b.getAttribute('aria-current')!==null)b.setAttribute('aria-current','page')}
