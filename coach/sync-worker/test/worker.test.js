@@ -43,7 +43,7 @@ const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)
 const addDays = (s, n) => new Date(Date.parse(s + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 const env = (note) => { const v = vault(note); v.up = true; return { LOG: kv(), VAULT: v, SYNC_TOKEN: 'tok', VAULT_MCP_PATH: '/x/mcp', LOG_NOTE: 'n.md', ALLOWED_ORIGINS: 'https://happymusclejp.github.io' }; };
 const put = (e, date, body, token = 'tok') => worker.fetch(new Request(`https://w/v1/days/${date}`, { method: 'PUT', headers: { Authorization: `Bearer ${token}`, Origin: 'https://happymusclejp.github.io' }, body: JSON.stringify(body) }), e, {});
-const sum = (date, extra = {}) => ({ v: 1, date, items: [{ k: 'P', s: 'done', late: false }], clf: 14, clfDone: true, w: 78.6, streak: 1, ...extra });
+const sum = (date, extra = {}) => ({ v: 1, date, items: [{ k: 'P', s: 'done', late: false }], clf: 14, clfDone: true, w: 78.6, streak: 1, next: 'U', ...extra });
 
 test('validate rejects free text and odd values', () => {
   const d = today();
@@ -52,6 +52,8 @@ test('validate rejects free text and odd values', () => {
   assert.equal(validate(d, sum(d, { items: [{ k: 'P', s: 'だるい', late: false }] })), null);
   assert.equal(validate(d, sum(d, { w: 78.65 })), null);
   assert.equal(validate(d, sum(d, { w: '78' })), null);
+  assert.equal(validate(d, sum(d, { next: 'Z' })), null);
+  assert.equal(validate(d, sum(d, { next: null })).next, null);
   assert.equal(validate(d, sum(d, { memo: 'x' })).w, 78.6);
   assert.equal(validate(addDays(d, -90), sum(addDays(d, -90))), null);
 });
@@ -67,7 +69,7 @@ test('auth, public read, write in order, overwrite, carry over when Mac is down'
   assert.equal((await put(e, d, sum(d))).status, 200);
   assert.equal((await put(e, y, sum(y, { items: [{ k: 'W', s: 'skip', late: true }], w: null, clfDone: false, clf: 0, streak: 0 }))).status, 200);
   const pub = await (await worker.fetch(new Request('https://w/v1/public'), e, {})).json();
-  assert.deepEqual(pub, { date: d, streak: 1, done: true });
+  assert.deepEqual(pub, { date: d, streak: 1, done: true, next: 'U' });
   e.VAULT.up = false;
   const w = (req) => worker.fetch(req, e, {});
   assert.equal((await w(new Request('https://w/v1/sync', { method: 'POST', headers: { Authorization: 'Bearer tok' } }))).status, 502);

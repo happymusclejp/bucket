@@ -256,7 +256,8 @@ function sSave(c){const ks=Object.keys(c.sent).sort().slice(-60);c.sent=Object.f
 function daySum(s,today){
   const items=dueList(today).filter(it=>st.r[it.id]?st.r[it.id].d===s:it.due===s&&s<today).slice(0,4).map(it=>{const x=st.r[it.id];return{k:it.t,s:x?x.s:'none',late:!!x?.late}});
   const c=st.r['C'+s];
-  return{v:1,date:s,items,clf:c?.auto|0,clfDone:c?.s==='done',w:st.w[s]??null,streak:streak(s===today?today:add(s,1))};
+  const nx=s===today?(openNow(today)[0]?.t??null):null;
+  return{v:1,date:s,items,clf:c?.auto|0,clfDone:c?.s==='done',w:st.w[s]??null,streak:streak(s===today?today:add(s,1)),next:nx};
 }
 let sTimer=null,sBusy=false;
 const sStage=()=>{clearTimeout(sTimer);sTimer=setTimeout(sFlush,5000)};

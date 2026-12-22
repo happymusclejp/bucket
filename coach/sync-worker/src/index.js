@@ -1,7 +1,7 @@
 // 甘やかさないコーチの「1日の報告」を受け取り、Obsidian のコーチ日報へ1日1行で書く Worker。
 // 仕組みは clf-quest-log と同じ。受け取ったら KV に置いて即返し、Vault への書き込みは Cron がまとめて行う。
 // 同じ日付の行は置き換えるので、何回送られても1日1行になる。
-// GET /v1/public だけは鍵なしで読める(ウィジェット用)。返すのは日付・連続回数・その日にやったかどうかだけ。
+// GET /v1/public だけは鍵なしで読める(ウィジェット用)。返すのは日付・連続回数・その日にやったか・次の種目の記号だけ。
 
 const KINDS = { P: 'Push', U: 'Pull', L: 'Legs', W: '週末ラン' };
 const STATES = { done: 'やった', plan: '休み(予定)', pain: '休み(痛み・体調)', skip: 'サボった', none: '未報告' };
@@ -14,7 +14,7 @@ export default {
     const url = new URL(req.url);
     if (req.method === 'GET' && url.pathname === '/v1/public') {
       const latest = await env.LOG.get('latest', 'json');
-      const body = latest ? { date: latest.date, streak: latest.streak, done: latest.done } : { date: null, streak: 0, done: false };
+      const body = latest ? { date: latest.date, streak: latest.streak, done: latest.done, next: latest.next ?? null } : { date: null, streak: 0, done: false, next: null };
       return new Response(JSON.stringify(body), {
         headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' },
       });
@@ -57,7 +57,7 @@ export default {
       }
       const latest = await env.LOG.get('latest', 'json');
       if (!latest || latest.date <= sum.date) {
-        await env.LOG.put('latest', JSON.stringify({ date: sum.date, streak: sum.streak, done: sum.items.some((i) => i.s === 'done') }));
+        await env.LOG.put('latest', JSON.stringify({ date: sum.date, streak: sum.streak, done: sum.items.some((i) => i.s === 'done'), next: sum.next }));
       }
       return reply(200, { ok: true });
     }
@@ -135,7 +135,9 @@ export function validate(date, b) {
     w = b.w;
   }
   if (!isInt(b.streak, 0, 3650)) return null;
-  return { date, items, clf: b.clf, clfDone: b.clfDone, w, streak: b.streak };
+  const next = b.next ?? null;
+  if (next !== null && !KINDS[next]) return null;
+  return { date, items, clf: b.clf, clfDone: b.clfDone, w, streak: b.streak, next };
 }
 
 export function formatLine(s) {
