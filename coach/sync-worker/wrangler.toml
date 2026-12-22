@@ -1,0 +1,19 @@
+name = "coach-log"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+ALLOWED_ORIGINS = "https://happymusclejp.github.io"
+LOG_NOTE = "プロジェクト/甘やかさないコーチ/01_コーチ日報.md"
+
+[[kv_namespaces]]
+binding = "LOG"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+[[services]]
+binding = "VAULT"
+service = "obsidian-rag-proxy"
+
+[triggers]
+crons = ["*/30 * * * *"]
