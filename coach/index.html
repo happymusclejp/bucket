@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>甘やかさないコーチ</title>
+<meta name="claude:search" content="筋トレ・スプリント練習・資格勉強の毎日の報告アプリ。今日のメニューを見て、やった・休み・サボったをボタンで報告し、体重を記録する。暗い陸上トラック色の画面に大きな報告ボタンが並ぶ、トレーニング日誌やハビットトラッカーのような道具。">
+<meta name="theme-color" content="#16181c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f1ec,#16181c);--card:light-dark(#ffffff,#22252b);--ink:light-dark(#1b1c1f,#f1efea);--sub:light-dark(#5d6068,#a7aab2);--line:light-dark(#dcd8d0,#33373f);--acc:light-dark(#b9361f,#ff6a4d);--ok:light-dark(#1e7b34,#5fd37a);--warn:light-dark(#8a5a00,#f2b54a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Hiragino Sans","Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+main{max-width:640px;margin:0 auto;padding:16px 16px 96px}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:8px 0 4px}
+h1{font-size:20px;margin:0}
+.date{color:var(--sub);font-size:14px}
+.hero{background:var(--acc);color:#fff;border-radius:18px;padding:20px;margin:12px 0}
+.hero .phase{font-size:13px;opacity:.9}
+.hero h2{font-size:32px;line-height:1.1;margin:4px 0 12px}
+.hero ul{margin:0;padding-left:1.2em}
+.hero li{margin:2px 0}
+.hero .note{margin-top:10px;font-size:14px;background:rgba(0,0,0,.18);border-radius:10px;padding:8px 10px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.stat{background:var(--card);border-radius:14px;padding:12px}
+.stat b{display:block;font-size:28px;line-height:1.1}
+.stat span{color:var(--sub);font-size:13px}
+section{background:var(--card);border-radius:16px;padding:16px;margin:12px 0}
+section h3{margin:0 0 10px;font-size:17px}
+.btns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+button{font:inherit;min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:8px 10px;cursor:pointer}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.main{background:var(--ok);color:#fff;border-color:transparent;font-weight:700;grid-column:1/-1;min-height:56px;font-size:18px}
+:root[data-theme=dark] button.main{color:#0d1a10}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) button.main{color:#0d1a10}}
+button.skip{color:var(--acc);border-color:var(--acc)}
+button.small{min-height:44px;font-size:14px}
+.done{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.tag{font-weight:700}
+.tag.ok{color:var(--ok)}.tag.rest{color:var(--warn)}.tag.skip{color:var(--acc)}
+input,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.row{display:flex;gap:8px;align-items:center}
+.row input{flex:1}
+.muted{color:var(--sub);font-size:14px}
+.late{border:2px solid var(--acc)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td{padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding:6px max(8px,env(safe-area-inset-left)) max(6px,env(safe-area-inset-bottom))}
+nav button{flex:1;border:0;background:none;min-height:48px}
+nav button[aria-current=page]{color:var(--acc);font-weight:700}
+.warnbar{background:var(--warn);color:#1b1c1f;border-radius:10px;padding:8px 12px;font-size:14px}
+a{color:var(--acc)}
+.hide{display:none}
+@media(prefers-reduced-motion:no-preference){button{transition:transform .08s}button:active{transform:scale(.98)}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>甘やかさないコーチ</h1><span class="date" id="today"></span></header>
+<div id="warn"></div>
+<div id="view-today">
+  <div id="late"></div>
+  <div class="hero" id="hero"></div>
+  <section id="report"></section>
+  <div class="stats" id="stats"></div>
+  <section id="clf"></section>
+  <section>
+    <h3>今朝の体重</h3>
+    <div class="row"><input id="wIn" type="number" inputmode="decimal" step="0.1" min="40" max="150" placeholder="例 78.6" aria-label="今朝の体重（kg）"><button id="wSave" class="small">記録</button></div>
+    <p class="muted" id="wInfo"></p>
+  </section>
+</div>
+<div id="view-log" class="hide">
+  <section><h3>この2週間</h3><table id="hist"></table></section>
+  <section>
+    <h3>チャットに渡す</h3>
+    <p class="muted">直近7日の報告をまとめてコピーします。Claudeのチャットに貼ると、サボりの理由を聞かれます。</p>
+    <button id="copyLog" class="small">7日分をコピー</button> <span class="muted" id="copied"></span>
+  </section>
+  <section>
+    <h3>バックアップ</h3>
+    <div class="btns"><button id="bkCopy" class="small">記録をコピー</button><button id="bkLoad" class="small">貼り付けて復元</button></div>
+    <textarea id="bkText" rows="3" class="hide" aria-label="復元するデータ"></textarea>
+    <p class="muted" id="bkInfo"></p>
+  </section>
+  <section><h3>計画の流れ</h3><table id="plan"></table></section>
+</div>
+</main>
+<nav><button data-v="today" aria-current="page">今日</button><button data-v="log">記録</button></nav>
+<script>
+{
+const START='2026-12-21', FIRST='2026-12-22', CLF_END='2027-01-31', GOAL=73, KEY='coach.v1';
+const CLF_URL='https://happymusclejp.github.io/bucket/aws-cp-quest/';
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const parse=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const add=(s,n)=>{const d=parse(s);d.setDate(d.getDate()+n);return ymd(d)};
+const dow=s=>parse(s).getDay();
+const W='日月火水木金土';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const week=s=>Math.floor((parse(s)-parse(START))/864e5/7)+1;
+
+let mem=null, saved=true, pick=0;
+const blank={r:{},w:{}};
+function load(){try{const t=localStorage.getItem(KEY);return t?JSON.parse(t):structuredClone(blank)}catch(e){saved=false;return mem??structuredClone(blank)}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){saved=false;mem=st}}
+let st=load(); st.r??={}; st.w??={};
+
+function phase(s){
+  if(s<='2027-01-31')return{n:0,name:'戻す期（〜1/31）',wk:['A','B']};
+  if(s<='2027-03-31')return{n:1,name:'土台期（2〜3月）',wk:['A','R','B']};
+  if(s<='2027-05-31')return{n:2,name:'スピード期（4〜5月）',wk:['A','R','B']};
+  return{n:3,name:'仕上げ期（6月〜記録会）',wk:['A','R']};
+}
+function painUntil(){let u='';for(const[id,x]of Object.entries(st.r))if(x.s==='pain'&&x.d){const e=add(x.d,7);if(e>u)u=e}return u}
+function menu(t,s){
+  const p=phase(s),w=week(s),pain=s<painUntil();
+  const lightRun={title:'軽め（痛みモード）',items:['ウォーク20分','痛くない範囲のストレッチ','全力系はなし。痛みが3日続いたら病院へ']};
+  if(t==='A'){
+    const it=p.n===0?['トレッドミル ウォーク5分','スクワット 3×8','ルーマニアンデッドリフト 3×8','ブルガリアンスクワット 2×8（片脚ずつ）',w<3?'レッグカール 2×10':'ノルディックハム（補助あり）2×4','カーフレイズ 3×12',w<3?'トレッドミル ジョグ1分＋ウォーク1分を5回':'トレッドミル ジョグ12〜15分']
+      :p.n===1?['スクワット 4×5','ルーマニアンデッドリフト 3×6','ブルガリアンスクワット 3×6','ノルディックハム 3×4','ボックスジャンプ 3×3','カーフレイズ 3×12']
+      :p.n===2?['ジャンプスクワット 4×3','スクワット 4×4','ルーマニアンデッドリフト 3×5','ノルディックハム 3×4','バウンディング 3×20m']
+      :['スクワット 3×3（軽め）','ノルディックハム 2×3','ジャンプスクワット 3×3','量は普段の半分'];
+    if(pain)return{title:'ジムA（下半身）痛みモード',items:it.filter(x=>!/ジャンプ|バウンディング|ノルディック|ジョグ/.test(x)).concat('脚に痛みが出る種目は飛ばす')};
+    return{title:'ジムA（下半身）',items:it};
+  }
+  if(t==='B')return{title:'ジムB（上半身・体幹）',items:['ベンチプレス 3×8','ラットプルダウン 3×10','ダンベルローイング 3×10','ダンベルショルダープレス 2×10','プランク 3×30秒','デッドバグ 2×10','その場もも上げ 3×15秒・Aマーチ 2×20歩']};
+  if(pain)return lightRun;
+  if(t==='R'){
+    const it=p.n===1?['ジョグ10分','ドリル（Aスキップ・もも上げ）','加速走 20m×6（8〜9割）']
+      :p.n===2?['ジョグ10分＋ドリル','加速走 30m×6（全力）','フライング20m×3']
+      :['ジョグ10分＋ドリル','加速走 30m×4','フライング20m×2'];
+    return{title:'走る日（平日）',items:it};
+  }
+  const it=p.n===0?(w<=1?['ウォーク1分＋ジョグ1分を8回','ドリル（Aスキップ・もも上げ）各2本']
+      :w<=2?['ジョグ2分＋ウォーク1分を6回','ドリル 各2本']
+      :w<=3?['ジョグ3分＋ウォーク1分を5回','ドリル 各3本','流し 60m×3（7割）']
+      :w<=4?['ジョグ15分','ドリル 各3本','流し 60〜80m×4（7割）']
+      :['ジョグ20分','ドリル 各3本','流し 60〜80m×5（7割）'])
+    :p.n===1?['ジョグ10分＋ドリル','坂ダッシュ 30m×6','加速走 30m×4','ジョグ5分']
+    :p.n===2?['ジョグ10分＋ドリル','加速走 40〜60m×4','フライング30m×3','テンポ走 150m×4（7割）']
+    :['ジョグ10分＋ドリル','60m×3（全力）','100m×1〜2（9割）'];
+  return{title:'週末ラン（土日どちらか1回）',items:it};
+}
+const monday=s=>add(s,-((dow(s)+6)%7));
+function weekItems(m){
+  const p=phase(m),out=p.wk.map(t=>({id:m+'-'+t,t,due:add(m,4),d:m,from:m}));
+  out.push({id:'W'+add(m,6),t:'W',due:add(m,6),d:add(m,6),from:add(m,5)});
+  return out.filter(it=>it.due>=FIRST);
+}
+function dueList(today){const l=[];for(let m=monday(FIRST);m<=today;m=add(m,7))l.push(...weekItems(m));return l}
+function openNow(today){
+  const m=monday(today),d=dow(today),we=d===6||d===0;
+  return weekItems(m).filter(it=>!st.r[it.id]&&(we?it.t==='W':it.t!=='W'));
+}
+function streak(today){
+  const l=dueList(today).filter(it=>it.due<today||st.r[it.id]).sort((a,b)=>(st.r[a.id]?.d??a.due).localeCompare(st.r[b.id]?.d??b.due));let n=0;
+  for(let i=l.length-1;i>=0;i--){const x=st.r[l[i].id];if(!x||x.s==='skip')break;if(x.s==='done')n++}
+  return n;
+}
+function quest(today){try{const q=JSON.parse(localStorage.getItem('clf-c02-quest-v1'));if(!q)return null;const s=q.streak||{};return{n:q.today?.date===today?(q.today.n|0):0,days:s.last&&(s.last===today||s.last===add(today,-1))?(s.days|0):0,exam:q.plan?.exam||null}}catch(e){return null}}
+function clfStreak(today){let n=0,s=st.r['C'+today]?.s==='done'?today:add(today,-1);while(s>='2026-12-22'&&st.r['C'+s]?.s==='done'){n++;s=add(s,-1)}return n}
+function wavg(from){const v=[];for(let i=0;i<7;i++){const x=st.w[add(from,i)];if(x)v.push(x)}return v.length?v.reduce((a,b)=>a+b)/v.length:null}
+const LBL={done:['やった','ok'],plan:['休み（予定）','rest'],pain:['休み（痛み・体調）','rest'],skip:['サボった','skip']};
+
+function report(id,s,date){pick=0;st.r[id]={s,d:date,t:Date.now(),late:date<ymd(new Date())};save();draw()}
+function undo(id){delete st.r[id];save();draw()}
+function buttons(id,date){return `<div class="btns"><button class="main" data-r="${id}|done|${date}">やった</button><button data-r="${id}|plan|${date}">休み（予定あり）</button><button data-r="${id}|pain|${date}">休み（痛み・体調）</button><button class="skip" data-r="${id}|skip|${date}">サボった</button></div>`}
+
+function draw(){
+  const today=ymd(new Date());
+  document.getElementById('today').textContent=`${parse(today).getMonth()+1}/${parse(today).getDate()}（${W[dow(today)]}）`;
+  document.getElementById('warn').innerHTML=saved?'':'<p class="warnbar">この画面では記録が残らないことがあります。試し用です。</p>';
+  const p=phase(today),m0=monday(today),wk=weekItems(m0);
+  const late=dueList(today).filter(it=>it.due<today&&!st.r[it.id]&&it.due>=add(today,-7));
+  document.getElementById('late').innerHTML=late.map(it=>{const m=menu(it.t,it.d);return `<section class="late"><h3>未報告：${parse(it.due).getMonth()+1}/${parse(it.due).getDate()}（${W[dow(it.due)]}）まで ${esc(m.title)}</h3>${buttons(it.id,it.due)}</section>`}).join('');
+  const hero=document.getElementById('hero'), rep=document.getElementById('report');
+  const doneToday=wk.filter(it=>st.r[it.id]?.d===today), open=openNow(today);
+  const rest=wk.filter(it=>!st.r[it.id]&&it.t!=='W'&&!open.includes(it)).concat(open.slice(1)).filter(it=>it.t!=='W');
+  const notes=[];
+  if(today<painUntil())notes.push('痛みモード中。全力系とジャンプ系は外しています。');
+  const head=`<div class="phase">${esc(p.name)}・${week(today)}週目</div>`;
+  const ntf=it=>(week(today)===1&&it&&it.t!=='W'?['初回の週なので重さは軽め。どの種目も2〜3回余力を残して終わります。']:[]).concat(notes).map(n=>`<div class="note">${esc(n)}</div>`).join('');
+  if(doneToday.length){
+    const it=doneToday[0],m=menu(it.t,it.d),x=st.r[it.id];
+    const left=open.filter(o=>o.t!=='W');
+    hero.innerHTML=`${head}<h2>${esc(m.title)}</h2><ul>${m.items.map(i=>`<li>${esc(i)}</li>`).join('')}</ul>${left.length?`<div class="note">今週の残り：${left.map(o=>esc(menu(o.t,o.d).title)).join('、')}（金曜まで）</div>`:''}${ntf(it)}`;
+    rep.className='';rep.innerHTML=`<div class="done"><span>報告：<span class="tag ${LBL[x.s][1]}">${LBL[x.s][0]}</span></span><button class="small" data-u="${it.id}">取り消す</button></div>${x.s==='skip'?'<p class="muted">理由はチャットで聞きます。</p>':''}`;
+  }else if(open.length){
+    const it=open[pick%open.length],m=menu(it.t,it.d);
+    const others=open.filter(o=>o!==it);
+    hero.innerHTML=`${head}<h2>${esc(m.title)}</h2><ul>${m.items.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>${it.t==='W'&&dow(today)===6?'<div class="note">今日できないなら明日（日曜）に回せます。</div>':''}${others.length?`<div class="note">今週はほかに：${others.map(o=>esc(menu(o.t,o.d).title)).join('、')}（金曜まで）</div>`:''}${ntf(it)}`;
+    rep.className='';rep.innerHTML=`<h3>今日の報告</h3>${buttons(it.id,today)}${others.length?`<p><button class="small" data-swap="1">今日は別のメニューにする</button></p>`:''}`;
+  }else{
+    const we=dow(today)===6||dow(today)===0;
+    const nx=we?add(m0,7):add(m0,5);
+    hero.innerHTML=`${head}<h2>今日は休み</h2><div>${we?'次は月曜から平日のメニュー':'平日のメニューは今週分おわり。次は週末ラン'}（${parse(nx).getMonth()+1}/${parse(nx).getDate()}〜）</div>${ntf()}`;
+    rep.className='hide';rep.innerHTML='';
+  }
+  const mo=monday(today),a=wavg(mo),b=wavg(add(mo,-7));
+  const lw=Object.keys(st.w).sort().pop();
+  document.getElementById('stats').innerHTML=`<div class="stat"><b>${streak(today)}</b><span>連続（回）</span></div><div class="stat"><b>${a?a.toFixed(1):'—'}</b><span>今週の平均kg</span></div><div class="stat"><b>${a?Math.max(0,a-GOAL).toFixed(1):'—'}</b><span>73kgまで</span></div>`;
+  document.getElementById('wInfo').textContent=(st.w[today]?`今日 ${st.w[today]}kg を記録済み。`:'朝、トイレのあとに測ると比べやすいです。')+(a&&b?` 先週の平均から ${(a-b>0?'+':'')+(a-b).toFixed(1)}kg。`:'');
+  const clf=document.getElementById('clf');
+  const q=quest(today),end=q?.exam&&/^\d{4}-\d\d-\d\d$/.test(q.exam)?q.exam:CLF_END;
+  if(today<=end){const c=st.r['C'+today];
+    if(!c&&q&&q.n>0){st.r['C'+today]={s:'done',d:today,t:Date.now(),auto:q.n};save();return draw()}
+    clf.className='';clf.innerHTML=`<h3>CLF-C02 20分</h3><p class="muted">試験まで毎日。${q?`クエストで今日 ${q.n}問、連続 ${q.days}日。`:`連続 ${clfStreak(today)}日。`}<a href="${CLF_URL}" target="_blank" rel="noopener">CLFクエストを開く</a></p>${c?`<div class="done"><span class="tag ok">${c.auto?'クエストで学習済み':'やった'}</span>${c.auto?'':`<button class="small" data-u="C${today}">取り消す</button>`}</div>`:`<button class="main" style="width:100%" data-r="C${today}|done|${today}">20分やった</button>`}`;
+  }else{clf.className='hide'}
+  let h='';for(let i=0;i<14;i++){const s=add(today,-i);const its=dueList(today).filter(it=>st.r[it.id]?st.r[it.id].d===s:it.due===s&&s<today);
+    const cells=its.map(it=>{const x=st.r[it.id];const m=menu(it.t,it.d);return `${esc(m.title)}：${x?`<span class="tag ${LBL[x.s][1]}">${LBL[x.s][0]}</span>`:'<span class="tag skip">未報告</span>'}`}).join('<br>');
+    const c=st.r['C'+s]?.s==='done'?'CLF ✓':'';
+    h+=`<tr><td>${parse(s).getMonth()+1}/${parse(s).getDate()}（${W[dow(s)]}）</td><td>${cells||'<span class="muted">休み</span>'}${c?`<br>${c}`:''}</td><td>${st.w[s]?st.w[s]+'kg':''}</td></tr>`}
+  document.getElementById('hist').innerHTML=h;
+  document.getElementById('plan').innerHTML=[['〜1/31','戻す期','週3。ジムA・ジムB・週末ラン。走りは歩きまじりから'],['2〜3月','土台期','週4。坂ダッシュと加速走、筋トレを重く'],['4〜5月','スピード期','全力の加速、トップスピード、テンポ走'],['6月〜','仕上げ期','量を落として記録会に合わせる']].map(r=>`<tr><td>${r[0]}</td><td><b>${r[1]}</b></td><td>${r[2]}</td></tr>`).join('');
+}
+function logText(){
+  const today=ymd(new Date());let out=[`# コーチ日報 ${add(today,-6)}〜${today}`];
+  for(let i=6;i>=0;i--){const s=add(today,-i);const its=dueList(today).filter(it=>st.r[it.id]?st.r[it.id].d===s:it.due===s&&s<today);
+    const parts=its.map(it=>{const x=st.r[it.id];return `${menu(it.t,it.d).title} ${x?LBL[x.s][0]+(x.late?'（あとで報告）':''):'未報告'}`});
+    if(st.r['C'+s]?.s==='done')parts.push(st.r['C'+s].auto?`CLF クエスト${st.r['C'+s].auto}問`:'CLF20分 やった');else if(s<=CLF_END&&s>='2026-12-22')parts.push('CLF なし');
+    if(st.w[s])parts.push(`体重 ${st.w[s]}kg`);
+    out.push(`- ${s}（${W[dow(s)]}）: ${parts.join(' / ')||'休み'}`)}
+  out.push(`- 連続: ${streak(today)}回`);
+  return out.join('\n');
+}
+async function copy(t,el){try{await navigator.clipboard.writeText(t);el.textContent='コピーしました'}catch(e){el.textContent='コピーできませんでした'}}
+document.body.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.r){const[id,s,d]=b.dataset.r.split('|');report(id,s,d)}
+  else if(b.dataset.u)undo(b.dataset.u);
+  else if(b.dataset.swap){pick++;draw()}
+  else if(b.dataset.v){for(const v of['today','log'])document.getElementById('view-'+v).classList.toggle('hide',v!==b.dataset.v);document.querySelectorAll('nav button').forEach(x=>x.toggleAttribute('aria-current',x===b));if(b.getAttribute('aria-current')!==null)b.setAttribute('aria-current','page')}
+  else if(b.id==='wSave'){const v=parseFloat(document.getElementById('wIn').value);if(v>=40&&v<=150){st.w[ymd(new Date())]=Math.round(v*10)/10;save();document.getElementById('wIn').value='';draw()}}
+  else if(b.id==='copyLog')copy(logText(),document.getElementById('copied'));
+  else if(b.id==='bkCopy')copy(JSON.stringify(st),document.getElementById('bkInfo'));
+  else if(b.id==='bkLoad'){const ta=document.getElementById('bkText');if(ta.classList.contains('hide')){ta.classList.remove('hide');b.textContent='この内容で復元';return}
+    try{const d=JSON.parse(ta.value);if(typeof d!=='object'||!d.r||!d.w)throw 0;st={r:d.r,w:d.w};save();ta.value='';ta.classList.add('hide');b.textContent='貼り付けて復元';document.getElementById('bkInfo').textContent='復元しました';draw()}catch(e){document.getElementById('bkInfo').textContent='読み込めませんでした'}}
+});
+draw();
+setInterval(()=>{const t=document.getElementById('today').dataset.d,n=ymd(new Date());if(t!==n){document.getElementById('today').dataset.d=n;draw()}},60000);
+if('serviceWorker' in navigator&&location.protocol==='https:'&&!location.hostname.endsWith('claude.ai'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
